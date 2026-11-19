@@ -3,78 +3,74 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
+import { Prisma, type Writeup } from '@prisma/client';
+import { PrismaService } from '../prisma.service';
 import { CreateWriteupDto } from './dto/create-writeup.dto';
 import { UpdateWriteupDto } from './dto/update-writeup.dto';
-import { Writeup } from './entities/writeup.entity';
-import { initialWriteups } from './seed';
+
+function toResponse(row: Writeup) {
+  return { ...row, date: row.date.toISOString().slice(0, 10) };
+}
 
 @Injectable()
 export class WriteupsService {
-  private readonly entries = initialWriteups.map((entry) => ({ ...entry }));
-  private nextId = Math.max(...this.entries.map((entry) => entry.id)) + 1;
+  constructor(private readonly db: PrismaService) {}
 
-  findAll() {
-    return this.entries;
+  async findAll() {
+    const rows = await this.db.writeup.findMany({ orderBy: { id: 'desc' } });
+    return rows.map(toResponse);
   }
 
-  findOne(id: number) {
-    const entry = this.entries.find((item) => item.id === id);
-    if (!entry) throw new NotFoundException('Writeup tidak ditemukan.');
-    return entry;
-  }
-
-  private checkTitle(
-    title: string,
-    platform: Writeup['platform'],
-    except?: number,
-  ) {
-    if (
-      this.entries.some(
-        (item) =>
-          item.id !== except &&
-          item.platform === platform &&
-          item.title.toLowerCase() === title.toLowerCase(),
-      )
-    ) {
-      throw new ConflictException('Judul sudah digunakan di platform ini.');
+  private async result(query: Promise<Writeup>) {
+    try {
+      return toResponse(await query);
+    } catch (error) {
+      if (error instanceof Prisma.PrismaClientKnownRequestError) {
+        if (error.code === 'P2002')
+          throw new ConflictException('Judul sudah digunakan di platform ini.');
+        if (error.code === 'P2025')
+          throw new NotFoundException('Writeup tidak ditemukan.');
+      }
+      throw error;
     }
   }
 
+  findOne(id: number) {
+    return this.result(this.db.writeup.findUniqueOrThrow({ where: { id } }));
+  }
+
   create(data: CreateWriteupDto) {
-    const title = data.title.trim();
-    this.checkTitle(title, data.platform);
-    const entry = {
-      platform: data.platform,
-      difficulty: data.difficulty,
-      date: data.date,
-      status: data.status,
-      id: this.nextId++,
-      title,
-      notes: data.notes?.trim() ?? '',
-    };
-    this.entries.unshift(entry);
-    return entry;
+    return this.result(
+      this.db.writeup.create({
+        data: {
+          title: data.title.trim(),
+          platform: data.platform,
+          difficulty: data.difficulty,
+          status: data.status,
+          date: new Date(data.date),
+          notes: data.notes?.trim(),
+        },
+      }),
+    );
   }
 
   update(id: number, data: UpdateWriteupDto) {
-    const entry = this.findOne(id);
-    const title = data.title?.trim() ?? entry.title;
-    const platform = data.platform ?? entry.platform;
-    this.checkTitle(title, platform, id);
-    Object.assign(entry, {
-      title,
-      platform,
-      date: data.date ?? entry.date,
-      difficulty: data.difficulty ?? entry.difficulty,
-      status: data.status ?? entry.status,
-      notes: data.notes?.trim() ?? entry.notes,
-    });
-    return entry;
+    return this.result(
+      this.db.writeup.update({
+        where: { id },
+        data: {
+          title: data.title?.trim(),
+          platform: data.platform,
+          difficulty: data.difficulty,
+          status: data.status,
+          date: data.date && new Date(data.date),
+          notes: data.notes?.trim(),
+        },
+      }),
+    );
   }
 
   remove(id: number) {
-    const entry = this.findOne(id);
-    this.entries.splice(this.entries.indexOf(entry), 1);
-    return entry;
+    return this.result(this.db.writeup.delete({ where: { id } }));
   }
 }

@@ -1,150 +1,41 @@
-<p align="center">
-  <a href="http://nestjs.com/" target="blank"><img src="https://nestjs.com/img/logo-small.svg" width="120" alt="Nest Logo" /></a>
-</p>
+# Writeup Tracker — Tugas 10
 
-[circleci-image]: https://img.shields.io/circleci/build/github/nestjs/nest/master?token=abc123def456
-[circleci-url]: https://circleci.com/gh/nestjs/nest
+API NestJS untuk mencatat progres dan catatan tantangan per platform. Pada branch `tugas-9`, data disimpan dalam array. Pada `tugas-10`, `WriteupsService` menggunakan `PrismaService` dan PostgreSQL tanpa mengubah controller atau kontrak API. Frontend React tetap menggunakan `/tracker.html` di repo [webpro](https://github.com/zoovasoup/webpro).
 
-  <p align="center">A progressive <a href="http://nodejs.org" target="_blank">Node.js</a> framework for building efficient and scalable server-side applications.</p>
-    <p align="center">
-<a href="https://www.npmjs.com/~nestjscore" target="_blank"><img src="https://img.shields.io/npm/v/@nestjs/core.svg" alt="NPM Version" /></a>
-<a href="https://www.npmjs.com/~nestjscore" target="_blank"><img src="https://img.shields.io/npm/l/@nestjs/core.svg" alt="Package License" /></a>
-<a href="https://www.npmjs.com/~nestjscore" target="_blank"><img src="https://img.shields.io/npm/dm/@nestjs/common.svg" alt="NPM Downloads" /></a>
-<a href="https://circleci.com/gh/nestjs/nest" target="_blank"><img src="https://img.shields.io/circleci/build/github/nestjs/nest/master" alt="CircleCI" /></a>
-<a href="https://discord.gg/G7Qnnhy" target="_blank"><img src="https://img.shields.io/badge/discord-online-brightgreen.svg" alt="Discord"/></a>
-<a href="https://opencollective.com/nest#backer" target="_blank"><img src="https://opencollective.com/nest/backers/badge.svg" alt="Backers on Open Collective" /></a>
-<a href="https://opencollective.com/nest#sponsor" target="_blank"><img src="https://opencollective.com/nest/sponsors/badge.svg" alt="Sponsors on Open Collective" /></a>
-  <a href="https://paypal.me/kamilmysliwiec" target="_blank"><img src="https://img.shields.io/badge/Donate-PayPal-ff3f59.svg" alt="Donate us"/></a>
-    <a href="https://opencollective.com/nest#sponsor"  target="_blank"><img src="https://img.shields.io/badge/Support%20us-Open%20Collective-41B883.svg" alt="Support us"></a>
-  <a href="https://twitter.com/nestframework" target="_blank"><img src="https://img.shields.io/twitter/follow/nestframework.svg?style=social&label=Follow" alt="Follow us on Twitter"></a>
-</p>
-  <!--[![Backers on Open Collective](https://opencollective.com/nest/backers/badge.svg)](https://opencollective.com/nest#backer)
-  [![Sponsors on Open Collective](https://opencollective.com/nest/sponsors/badge.svg)](https://opencollective.com/nest#sponsor)-->
+## Menjalankan demo lokal
 
-## Writeup Tracker — Tugas 9
+Prasyarat: Bun, Node.js 24.9+ (untuk Jest), Docker Compose, dan OpenSSL. Gunakan branch `tugas-10` di kedua repo.
 
-API NestJS untuk mencatat progres dan catatan tantangan per platform. Data disimpan di memori: memuat ulang halaman mempertahankan perubahan, tetapi memulai ulang backend mengembalikan empat contoh awal.
+1. Di repo backend, siapkan `.env` **hanya jika belum ada**. Perintah berikut membuat kata sandi lokal acak untuk database baru:
 
-1. Backend: `bun install --frozen-lockfile`, lalu `bun run start:dev`. Gunakan port default 3000.
-2. Di repo frontend [webpro](https://github.com/zoovasoup/webpro): `npm ci`, lalu `npm run dev`. Buka `/tracker.html` pada alamat Vite. Proxy lokal meneruskan `/api/writeups` ke Nest di `127.0.0.1:3000/writeups`.
-3. Tambah writeup, muat ulang, pilih **Ubah**, simpan, lalu **Hapus**. API ini hanya untuk demo lokal tanpa autentikasi.
+   ```sh
+   if [ ! -e .env ]; then
+     password=$(openssl rand -hex 24)
+     (umask 077; printf 'POSTGRES_PASSWORD=%s\nDATABASE_URL=postgresql://tracker:%s@127.0.0.1:5436/writeups\n' "$password" "$password" > .env)
+     unset password
+   fi
+   ```
 
-Resource dibuat dengan `nest g resource writeups --type rest --crud`. Controller meneruskan request ke service melalui dependency injection. DTO create/update menggunakan class-validator dan ValidationPipe global.
+2. Jalankan PostgreSQL, terapkan migrasi, lalu mulai API:
 
-| Endpoint | Hasil |
-| --- | --- |
-| GET /writeups | Daftar writeup |
-| GET /writeups/:id | Detail, atau 404 |
-| POST /writeups | Buat (201) |
-| PATCH /writeups/:id | Perbarui field yang dikirim |
-| DELETE /writeups/:id | Hapus dan kembalikan entri |
+   ```sh
+   docker compose up -d --wait
+   bun install --frozen-lockfile
+   bunx prisma migrate dev
+   bunx prisma generate
+   bun run start:dev
+   ```
 
-Field create: `title`, `platform`, `difficulty`, `date` (YYYY-MM-DD), `status`, dan `notes` (opsional). ID numerik diberikan server. Input tidak valid menghasilkan 400; judul duplikat pada platform yang sama menghasilkan 409, tanpa membedakan kapitalisasi dan spasi tepi.
+3. Di repo frontend, jalankan `npm ci` dan `npm run dev`. Buka `/tracker.html` pada alamat Vite. Proxy `/api/writeups` mengarah ke `http://127.0.0.1:3000/writeups`. Demo ini lokal dan belum menggunakan autentikasi.
 
-[Bukti request/response dan tampilan desktop/mobile](docs/screenshots/week-9/). Untuk Jest dengan Nest 12, gunakan Node 24.9+.
+## Memeriksa hasil
 
-## Project setup
+- Model: [`prisma/schema.prisma`](prisma/schema.prisma). Migrasi awal membuat tabel `Writeup`, indeks unik `(platform, title)` dengan `citext`, dan empat contoh awal. Data contoh hanya dimasukkan saat migrasi, bukan setiap startup.
+- Untuk melihat tabel: `docker compose exec db psql -U tracker -d writeups -c '\d "Writeup"'`.
+- Uji persistensi: tambah writeup, ubah statusnya, hentikan dan jalankan ulang Nest, lalu muat ulang tracker. Entri dan status baru tetap ada. Hapus entri dan pastikan `GET /writeups/:id` mengembalikan 404. `docker compose down` menyimpan volume; **jangan gunakan `down -v` jika data ingin dipertahankan**.
+- Route: `GET /writeups`, `POST /writeups`, serta `GET`, `PATCH`, dan `DELETE /writeups/:id`. Tanggal pada API tetap `YYYY-MM-DD`. Judul yang sama pada platform yang sama menghasilkan 409 tanpa membedakan kapitalisasi atau spasi tepi. Input tidak valid menghasilkan 400.
+- Pemeriksaan: `bun run build`, `bun run lint`, `bun run test --runInBand`, `bun run test:e2e --runInBand`. Tes e2e memerlukan database lokal yang sudah dimigrasi; tes membuat entri unik dan tidak mereset tabel.
 
-```bash
-$ bun install
-```
+## Bukti Tugas 10
 
-## Compile and run the project
-
-```bash
-# development
-$ bun run start
-
-# watch mode
-$ bun run start:dev
-
-# production mode
-$ bun run start:prod
-```
-
-## Run tests
-
-```bash
-# unit tests
-$ bun run test
-
-# e2e tests
-$ bun run test:e2e
-
-# test coverage
-$ bun run test:cov
-```
-
-## Deployment
-
-When you're ready to deploy your NestJS application to production, there are some key steps you can take to ensure it runs as efficiently as possible. Check out the [deployment documentation](https://docs.nestjs.com/deployment) for more information.
-
-If you are looking for a cloud-based platform to deploy your NestJS application, check out [Mau](https://mau.nestjs.com), our official platform for deploying NestJS applications on AWS. Mau makes deployment straightforward and fast, requiring just a few simple steps:
-
-```bash
-$ bun install -g @nestjs/mau
-$ mau deploy
-```
-
-With Mau, you can deploy your application in just a few clicks, allowing you to focus on building features rather than managing infrastructure.
-
-## Observability
-
-In production applications, observability is essential for understanding how your system behaves, detecting issues early, and maintaining reliable performance.
-
-[NestJS Observe](https://observe.nestjs.com) automatically instruments your NestJS application, giving you deep visibility into your system with minimal setup:
-
-- **Distributed tracing:** Follow requests across services and understand how they flow through your system.
-- **Waterfall analysis:** Visualize request execution and identify slow operations, bottlenecks, and unexpected delays.
-- **Performance analysis:** Analyze application performance in real time and quickly pinpoint areas that need optimization.
-- **Metrics:** Track key application and infrastructure metrics to understand system health and performance trends.
-- **Logging:** Centralize and correlate logs with traces and other telemetry to make debugging easier.
-- **Error tracking:** Detect errors quickly and investigate their root causes with the surrounding context.
-- **SLA monitoring:** Track service-level objectives and identify when your application is approaching or exceeding defined thresholds.
-- **Alarms and alerts:** Set up alerts for critical errors, performance degradation, SLA violations, and other anomalies so your team can react quickly.
-
-To add it to this project, run this and approve the code it prints at [observe.nestjs.com/link](https://observe.nestjs.com/link) - signing up for free if you have no account:
-
-```bash
-$ npx @nestjs/observe link
-```
-
-It installs `@nestjs/observe`, wires it into `AppModule` and `main.ts`, and writes the app key and secret into `.env`, which every `nest start` script (`start`, `start:dev`, `start:debug`) then loads. In production, set `OBSERVE_APP_KEY` and `OBSERVE_APP_SECRET` in the environment instead.
-
-Or do it by hand:
-
-```bash
-$ bun install @nestjs/observe
-```
-
-Then follow the [setup guide](https://docs.nestjs.com/observability/sdk) - it takes a single import and an app key.
-
-The free plan needs no payment details and covers 300,000 events a month. You can also browse the [live demo](https://www.observe-demo.nestjs.com/dashboard) first - the whole dashboard over a busy service's data, with nothing to install.
-
-## Resources
-
-Check out a few resources that may come in handy when working with NestJS:
-
-- Visit the [NestJS Documentation](https://docs.nestjs.com) to learn more about the framework.
-- For questions and support, please visit our [Discord channel](https://discord.gg/G7Qnnhy).
-- To dive deeper and get more hands-on experience, check out our official video [courses](https://courses.nestjs.com/).
-- Deploy your application to AWS with the help of [NestJS Mau](https://mau.nestjs.com) in just a few clicks.
-- Auto-instrument your application with [NestJS Observe](https://observe.nestjs.com). Distributed tracing, metrics, and logging made easy. Error tracking and performance monitoring for your NestJS applications.
-- Visualize your application graph and interact with the NestJS application in real-time using [NestJS Devtools](https://devtools.nestjs.com).
-- Need help with your project (part-time to full-time)? Check out our official [enterprise support](https://enterprise.nestjs.com).
-- To stay in the loop and get updates, follow us on [X](https://x.com/nestframework) and [LinkedIn](https://linkedin.com/company/nestjs).
-- Looking for a job, or have a job to offer? Check out our official [Jobs board](https://jobs.nestjs.com).
-
-## Support
-
-Nest is an MIT-licensed open source project. It can grow thanks to the sponsors and support by the amazing backers. If you'd like to join them, please [read more here](https://docs.nestjs.com/support).
-
-## Stay in touch
-
-- Author - [Kamil Myśliwiec](https://twitter.com/kammysliwiec)
-- Website - [https://nestjs.com](https://nestjs.com/)
-- Twitter - [@nestframework](https://twitter.com/nestframework)
-
-## License
-
-Nest is [MIT licensed](https://github.com/nestjs/nest/blob/master/LICENSE).
+[Migrasi](docs/screenshots/week-10/01-migration.png) · [Tabel PostgreSQL](docs/screenshots/week-10/02-table.png) · [Create dan update](docs/screenshots/week-10/03-create-update.png) · [Data setelah restart](docs/screenshots/week-10/04-after-restart.png) · [Desktop](docs/screenshots/week-10/05-desktop.png) · [Mobile](docs/screenshots/week-10/06-mobile.png) · [Delete dan 404](docs/screenshots/week-10/07-delete.png)
