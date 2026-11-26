@@ -1,12 +1,12 @@
-# Writeup Tracker — Tugas 10
+# Writeup Tracker — Tugas 11
 
-API NestJS untuk mencatat progres dan catatan tantangan per platform. Pada branch `tugas-9`, data disimpan dalam array. Pada `tugas-10`, `WriteupsService` menggunakan `PrismaService` dan PostgreSQL tanpa mengubah controller atau kontrak API. Frontend React tetap menggunakan `/tracker.html` di repo [webpro](https://github.com/zoovasoup/webpro).
+Semua orang dapat membaca writeup tanpa akun. Hanya **satu admin** yang dapat menambah, mengubah, atau menghapus writeup. Data Pekan 10 tetap tersedia; migrasi hanya menambah tabel `users`.
 
-## Menjalankan demo lokal
+## Menjalankan aplikasi
 
-Prasyarat: Bun, Node.js 24.9+ (untuk Jest), Docker Compose, dan OpenSSL. Gunakan branch `tugas-10` di kedua repo.
+Gunakan branch `tugas-11` pada repo ini dan [frontend React](https://github.com/zoovasoup/webpro). Prasyarat: Bun, Node 24.9+ untuk Jest, Docker Compose, OpenSSL, Bash. Contoh ini hanya untuk pengembangan lokal.
 
-1. Di repo backend, siapkan `.env` **hanya jika belum ada**. Perintah berikut membuat kata sandi lokal acak untuk database baru:
+1. Pertahankan `.env` dari Tugas 10. Jika ini instalasi baru, buat konfigurasi database sekali:
 
    ```sh
    if [ ! -e .env ]; then
@@ -16,26 +16,36 @@ Prasyarat: Bun, Node.js 24.9+ (untuk Jest), Docker Compose, dan OpenSSL. Gunakan
    fi
    ```
 
-2. Jalankan PostgreSQL, terapkan migrasi, lalu mulai API:
+2. Tambahkan dua rahasia **berbeda**, jika belum ada. Jangan bagikan `.env`, menaruh kunci di variabel `VITE_*`, atau mengirimkannya ke browser.
 
    ```sh
+   chmod 600 .env
+   for key in JWT_SECRET ADMIN_SETUP_KEY; do
+     grep -q "^${key}=" .env || printf '\n%s=%s\n' "$key" "$(openssl rand -hex 32)" >> .env
+   done
    docker compose up -d --wait
    bun install --frozen-lockfile
-   bunx prisma migrate dev
+   bunx prisma migrate deploy
    bunx prisma generate
    bun run start:dev
    ```
 
-3. Di repo frontend, jalankan `npm ci` dan `npm run dev`. Buka `/tracker.html` pada alamat Vite. Proxy `/api/writeups` mengarah ke `http://127.0.0.1:3000/writeups`. Demo ini lokal dan belum menggunakan autentikasi.
+3. Di terminal backend kedua, jalankan `bun run admin:register` **sekali**. Masukkan kata sandi pilihan sendiri (minimal 12 karakter, maksimum 72 byte). Tidak ada password bawaan. Skrip mengirim `POST /auth/register` dengan `X-Setup-Key` ke loopback. Sesudah berhasil, hapus baris `ADMIN_SETUP_KEY` dari `.env` dan mulai ulang API untuk menonaktifkan registrasi. Walaupun kunci belum dihapus, database menolak akun kedua.
+4. Di repo frontend: `npm ci` lalu `npm run dev`. Buka `/tracker.html` pada alamat Vite. Daftar writeup terbuka untuk umum. **Masuk admin** membuka form tambah dan aksi ubah/hapus. **Keluar admin** atau memuat ulang halaman menghapus token dari memori browser.
 
-## Memeriksa hasil
+## Kontrak dan keamanan
 
-- Model: [`prisma/schema.prisma`](prisma/schema.prisma). Migrasi awal membuat tabel `Writeup`, indeks unik `(platform, title)` dengan `citext`, dan empat contoh awal. Data contoh hanya dimasukkan saat migrasi, bukan setiap startup.
-- Untuk melihat tabel: `docker compose exec db psql -U tracker -d writeups -c '\d "Writeup"'`.
-- Uji persistensi: tambah writeup, ubah statusnya, hentikan dan jalankan ulang Nest, lalu muat ulang tracker. Entri dan status baru tetap ada. Hapus entri dan pastikan `GET /writeups/:id` mengembalikan 404. `docker compose down` menyimpan volume; **jangan gunakan `down -v` jika data ingin dipertahankan**.
-- Route: `GET /writeups`, `POST /writeups`, serta `GET`, `PATCH`, dan `DELETE /writeups/:id`. Tanggal pada API tetap `YYYY-MM-DD`. Judul yang sama pada platform yang sama menghasilkan 409 tanpa membedakan kapitalisasi atau spasi tepi. Input tidak valid menghasilkan 400.
-- Pemeriksaan: `bun run build`, `bun run lint`, `bun run test --runInBand`, `bun run test:e2e --runInBand`. Tes e2e memerlukan database lokal yang sudah dimigrasi; tes membuat entri unik dan tidak mereset tabel.
+| Akses | Endpoint | Perilaku |
+| --- | --- | --- |
+| Publik | `GET /writeups`, `GET /writeups/:id` | Baca daftar dan detail |
+| Setup sekali | `POST /auth/register` | Body `{ "password": "…" }`; kunci setup wajib. 403 jika tidak sah, 409 jika admin sudah ada. |
+| Login admin | `POST /auth/login` | Body `{ "password": "…" }`; mengembalikan `accessToken` yang berlaku 15 menit. |
+| Admin | `POST /writeups`, `PATCH /writeups/:id`, `DELETE /writeups/:id` | Memerlukan `Authorization: Bearer <accessToken>`; token hilang, kedaluwarsa, atau tidak valid menghasilkan 401. |
 
-## Bukti Tugas 10
+`src/auth/` menangani registrasi, bcrypt (cost 12), JWT HS256, dan guard. `src/main.ts` memasang Helmet. Login dan registrasi dibatasi lima permintaan per menit per IP per endpoint pada proses API ini. Prisma meneruskan nilai lewat parameter kueri, bukan merangkai SQL dari input. Token hanya berada di memori React, bukan cookie yang dikirim otomatis pada permintaan lintas situs. Logout lokal tidak mencabut token yang sudah disalin; token itu tetap berlaku sampai kedaluwarsa.
 
-[Migrasi](docs/screenshots/week-10/01-migration.png) · [Tabel PostgreSQL](docs/screenshots/week-10/02-table.png) · [Create dan update](docs/screenshots/week-10/03-create-update.png) · [Data setelah restart](docs/screenshots/week-10/04-after-restart.png) · [Desktop](docs/screenshots/week-10/05-desktop.png) · [Mobile](docs/screenshots/week-10/06-mobile.png) · [Delete dan 404](docs/screenshots/week-10/07-delete.png)
+## Verifikasi dan pengumpulan
+
+- `bun run build`, `bun run lint`, `bun run test --runInBand`, `bun run test:e2e --runInBand`. Tes e2e menggunakan database sementara di Compose; tidak mendaftarkan admin di database aplikasi.
+- [Laporan Tugas 11 (PDF)](docs/tugas-11.pdf) · [Screenshot asli](docs/screenshots/week-11/). Nilai token dan bagian sensitif hash disamarkan. Bukti diambil dari database demo terpisah.
+- Untuk membandingkan tugas sebelumnya, lihat branch `tugas-9` (array) dan `tugas-10` (PostgreSQL + Prisma).

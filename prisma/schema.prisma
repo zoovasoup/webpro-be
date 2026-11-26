@@ -7,6 +7,14 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
+// The migration also constrains id = 1: registration cannot create a second account.
+model Admin {
+  id           Int    @id @default(1)
+  passwordHash String
+
+  @@map("users")
+}
+
 model Writeup {
   id         Int      @id @default(autoincrement())
   title      String   @db.Citext
