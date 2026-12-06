@@ -1,6 +1,6 @@
 # Writeup Tracker — Tugas 11
 
-Semua orang dapat membaca writeup tanpa akun. Hanya **satu admin** yang dapat menambah, mengubah, atau menghapus writeup. Data Pekan 10 tetap tersedia; migrasi hanya menambah tabel `users`.
+Semua orang dapat membaca writeup dan profil pemilik tanpa akun. Hanya **satu admin** yang dapat menambah, mengubah, atau menghapus writeup serta memperbarui profil. Data Pekan 10 tetap tersedia; migrasi menambah tabel `users` dan `profiles`.
 
 ## Menjalankan aplikasi
 
@@ -37,10 +37,10 @@ Gunakan branch `tugas-11` pada repo ini dan [frontend React](https://github.com/
 
 | Akses | Endpoint | Perilaku |
 | --- | --- | --- |
-| Publik | `GET /writeups`, `GET /writeups/:id` | Baca daftar dan detail |
+| Publik | `GET /writeups`, `GET /writeups/:id`, `GET /profile` | Baca daftar, detail, dan profil pemilik. Profil dibuat dari nilai bawaan saat pertama kali dibaca |
 | Setup sekali | `POST /auth/register` | Body `{ "password": "…" }`; kunci setup wajib. 403 jika tidak sah, 409 jika admin sudah ada. |
 | Login admin | `POST /auth/login` | Body `{ "password": "…" }`; mengembalikan `accessToken` yang berlaku 15 menit. |
-| Admin | `POST /writeups`, `PATCH /writeups/:id`, `DELETE /writeups/:id` | Memerlukan `Authorization: Bearer <accessToken>`; token hilang, kedaluwarsa, atau tidak valid menghasilkan 401. |
+| Admin | `POST /writeups`, `PATCH /writeups/:id`, `DELETE /writeups/:id`, `PUT /profile` | Memerlukan `Authorization: Bearer <accessToken>`; token hilang, kedaluwarsa, atau tidak valid menghasilkan 401. `PUT /profile` mengganti seluruh profil (`name`, `headline`, `bio`, `github`, `instagram`, `x`); tautan harus kosong atau URL `https` |
 
 `src/auth/` menangani registrasi, bcrypt (cost 12), JWT HS256, dan guard. `src/main.ts` memasang Helmet. Login dan registrasi dibatasi lima permintaan per menit per IP per endpoint pada proses API ini. Prisma meneruskan nilai lewat parameter kueri, bukan merangkai SQL dari input. Token hanya berada di memori React, bukan cookie yang dikirim otomatis pada permintaan lintas situs. Logout lokal tidak mencabut token yang sudah disalin; token itu tetap berlaku sampai kedaluwarsa.
 

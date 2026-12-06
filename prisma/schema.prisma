@@ -15,6 +15,20 @@ model Admin {
   @@map("users")
 }
 
+// The migration also constrains id = 1: the portfolio has exactly one profile row.
+model Profile {
+  id        Int      @id @default(1)
+  name      String
+  headline  String
+  bio       String   @default("")
+  github    String   @default("")
+  instagram String   @default("")
+  x         String   @default("")
+  updatedAt DateTime @updatedAt
+
+  @@map("profiles")
+}
+
 model Writeup {
   id         Int      @id @default(autoincrement())
   title      String   @db.Citext

@@ -55,6 +55,34 @@ describe('AppController (e2e)', () => {
     const login = await api.post('/auth/login').send(credentials).expect(200);
     const auth =
       'Bearer ' + (login.body as { accessToken: string }).accessToken;
+    await api.get('/profile').expect(200);
+    await api.put('/profile').send({}).expect(401);
+    const profile = {
+      name: `E2E ${crypto.randomUUID()}`,
+      headline: 'Testing profile updates',
+      bio: 'First paragraph.\n\nSecond paragraph.',
+      github: 'https://github.com/example',
+      instagram: '',
+      x: '',
+    };
+    const savedProfile = await api
+      .put('/profile')
+      .set('Authorization', auth)
+      .send(profile)
+      .expect(200);
+    expect(savedProfile.body).toEqual(profile);
+    const fetchedProfile = await api.get('/profile').expect(200);
+    expect(fetchedProfile.body).toEqual(profile);
+    await api
+      .put('/profile')
+      .set('Authorization', auth)
+      .send({ ...profile, github: 'javascript:alert(1)' })
+      .expect(400);
+    await api
+      .put('/profile')
+      .set('Authorization', auth)
+      .send({ ...profile, unknown: 'field' })
+      .expect(400);
     await api.get('/writeups').expect(200);
     await api.post('/writeups').send({}).expect(401);
     await api
