@@ -31,7 +31,7 @@ Gunakan branch `tugas-11` pada repo ini dan [frontend React](https://github.com/
    ```
 
 3. Di terminal backend kedua, jalankan `bun run admin:register` **sekali**. Masukkan kata sandi pilihan sendiri (minimal 12 karakter, maksimum 72 byte). Tidak ada password bawaan. Skrip mengirim `POST /auth/register` dengan `X-Setup-Key` ke loopback. Sesudah berhasil, hapus baris `ADMIN_SETUP_KEY` dari `.env` dan mulai ulang API untuk menonaktifkan registrasi. Walaupun kunci belum dihapus, database menolak akun kedua.
-4. Di repo frontend: `npm ci` lalu `npm run dev`. Buka `/tracker.html` pada alamat Vite. Daftar writeup terbuka untuk umum. **Masuk admin** membuka form tambah dan aksi ubah/hapus. **Keluar admin** atau memuat ulang halaman menghapus token dari memori browser.
+4. Di repo frontend: `npm ci` lalu `npm run dev`. Buka `/login.html` pada alamat Vite untuk masuk sebagai admin; halaman itu mengembalikan ke halaman asal. Daftar writeup dan profil terbuka untuk umum. Setelah masuk, header menampilkan aksi tambah, ubah, dan hapus writeup serta **Ubah profil** di `/profile.html`. **Keluar admin** menghapus token; token berlaku 15 menit di `sessionStorage` tab dan hilang saat tab ditutup.
 
 ## Kontrak dan keamanan
 
@@ -42,7 +42,7 @@ Gunakan branch `tugas-11` pada repo ini dan [frontend React](https://github.com/
 | Login admin | `POST /auth/login` | Body `{ "password": "…" }`; mengembalikan `accessToken` yang berlaku 15 menit. |
 | Admin | `POST /writeups`, `PATCH /writeups/:id`, `DELETE /writeups/:id`, `PUT /profile` | Memerlukan `Authorization: Bearer <accessToken>`; token hilang, kedaluwarsa, atau tidak valid menghasilkan 401. `PUT /profile` mengganti seluruh profil (`name`, `headline`, `bio`, `github`, `instagram`, `x`); tautan harus kosong atau URL `https` |
 
-`src/auth/` menangani registrasi, bcrypt (cost 12), JWT HS256, dan guard. `src/main.ts` memasang Helmet. Login dan registrasi dibatasi lima permintaan per menit per IP per endpoint pada proses API ini. Prisma meneruskan nilai lewat parameter kueri, bukan merangkai SQL dari input. Token hanya berada di memori React, bukan cookie yang dikirim otomatis pada permintaan lintas situs. Logout lokal tidak mencabut token yang sudah disalin; token itu tetap berlaku sampai kedaluwarsa.
+`src/auth/` menangani registrasi, bcrypt (cost 12), JWT HS256, dan guard. `src/main.ts` memasang Helmet. Login dan registrasi dibatasi lima permintaan per menit per IP per endpoint pada proses API ini. Prisma meneruskan nilai lewat parameter kueri, bukan merangkai SQL dari input. Token berada di `sessionStorage` tab, bukan cookie yang dikirim otomatis pada permintaan lintas situs; skrip yang berjalan di origin yang sama tetap dapat membacanya, jadi XSS tetap harus dicegah. Logout lokal tidak mencabut token yang sudah disalin; token itu tetap berlaku sampai kedaluwarsa.
 
 ## Verifikasi dan pengumpulan
 
